@@ -18,9 +18,12 @@ func NewAuditFlow(pool *requestmeta.Pool) *AuditFlow {
 
 func (f *AuditFlow) Begin(viewer string) (*requestmeta.Session, func()) {
 	session := f.pool.Acquire(viewer)
+	// 按值捕获发起请求时的查看者。会话来自池子、可能被后续请求复用并改写
+	// Viewer 字段，若在延迟回调里再读 session.Viewer，两条审计会被串成
+	// 后一个请求的查看者。
 	return session, func() {
 		f.mu.Lock()
-		f.seen = append(f.seen, session.Viewer)
+		f.seen = append(f.seen, viewer)
 		f.mu.Unlock()
 	}
 }
