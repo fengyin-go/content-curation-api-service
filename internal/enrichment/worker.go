@@ -13,6 +13,10 @@ type Worker struct {
 }
 
 func (w *Worker) Enrich(ctx context.Context) error {
+	// 进入下游前先确认取消状态，对齐 publication.Runner 的约定。
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if w.Started != nil {
 		select {
 		case w.Started <- struct{}{}:
@@ -20,7 +24,12 @@ func (w *Worker) Enrich(ctx context.Context) error {
 		}
 	}
 	if w.Release != nil {
-		<-w.Release
+		// 在等待下游放行期间也要响应取消，否则取消后仍会阻塞至放行并继续。
+		select {
+		case <-w.Release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	w.mu.Lock()
 	w.calls++
